@@ -5,13 +5,24 @@
 # Run after `npm run dist:mac` + scripts/notarize-dmg.sh (what `npm run dist:mac:signed` does), or in CI.
 # NOTE: codesign output is captured into variables first — `codesign | grep -q` under pipefail fails on a
 # PASSING check (grep closes the pipe early, codesign dies with SIGPIPE).
+# verify-mac.sh <dmg> checks that DMG instead (e.g. one downloaded from a release): the app checks run on
+# the minimaDocs.app inside it, mounted read-only. scripts/publish-update-feed.sh uses this form.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-
-APP=$(ls -d dist/mac*/*.app 2>/dev/null | head -1)
-DMG=$(ls dist/*.dmg 2>/dev/null | sort -V | tail -1)
-[ -n "$APP" ] || { echo "no .app under dist/ — build first"; exit 1; }
-[ -n "$DMG" ] || { echo "no .dmg under dist/ — build first"; exit 1; }
+if [ $# -ge 1 ]; then
+  [ -f "$1" ] || { echo "no such dmg: $1"; exit 1; }
+  DMG="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+  MNT="$(mktemp -d)"
+  hdiutil attach "$DMG" -mountpoint "$MNT" -readonly -nobrowse -quiet || { echo "FAIL: cannot mount $DMG"; exit 1; }
+  trap 'hdiutil detach "$MNT" -quiet 2>/dev/null || hdiutil detach "$MNT" -force -quiet 2>/dev/null || true; rmdir "$MNT" 2>/dev/null || true' EXIT
+  APP="$MNT/minimaDocs.app"
+  [ -d "$APP" ] || { echo "FAIL: no minimaDocs.app inside $DMG"; exit 1; }
+else
+  cd "$(dirname "$0")/.."
+  APP=$(ls -d dist/mac*/*.app 2>/dev/null | head -1)
+  DMG=$(ls dist/*.dmg 2>/dev/null | sort -V | tail -1)
+  [ -n "$APP" ] || { echo "no .app under dist/ — build first"; exit 1; }
+  [ -n "$DMG" ] || { echo "no .dmg under dist/ — build first"; exit 1; }
+fi
 
 echo "== app: $APP"
 INFO=$(codesign -dv --verbose=2 "$APP" 2>&1 || true)

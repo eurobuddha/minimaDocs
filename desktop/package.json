@@ -1,7 +1,7 @@
 {
   "name": "minimadocs-desktop",
   "productName": "minimaDocs",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "description": "Offline documents, spreadsheets and images with Maxima sharing.",
   "author": "eurobuddha",

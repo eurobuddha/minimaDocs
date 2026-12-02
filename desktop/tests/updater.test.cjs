@@ -109,7 +109,7 @@ test('a redirect to http:// cannot downgrade the transfer',async()=>{
   const seen=stub({[FEED]:{body:feed({file:ASSET,sha256:GOOD,size:PAYLOAD.length})},[ASSET]:{status:302,headers:{location:INSECURE}},[INSECURE]:{body:PAYLOAD}});
   try{
     await updater.check();
-    await assert.rejects(()=>updater.download(),/non-https/,'one 302 must not turn the update channel into plaintext');
+    await assert.rejects(()=>updater.download(),/refusing/,'one 302 must not turn the update channel into plaintext');
     assert.ok(!seen.includes(INSECURE),'the http URL was never requested');nothingSaved();
   }finally{restore();clean();}
 });
@@ -139,7 +139,7 @@ test('only this app\'s own installer is offered; another file clears an earlier 
     stub({[FEED]:{body:feed({file,sha256:GOOD,size:PAYLOAD.length})}});
     try{
       const s=await updater.check();
-      assert.strictEqual(s.available,false,file);assert.strictEqual(s.file,'');assert.match(s.error,/does not name a minimaDocs https installer/);
+      assert.strictEqual(s.available,false,file);assert.strictEqual(s.file,'');assert.match(s.error,/does not name/);
       await assert.rejects(()=>updater.download(),/no update to download/);
     }finally{restore();}
   }
@@ -162,10 +162,82 @@ test('a 302 from the feed itself to loopback http is refused and never requested
   const seen=stub({[FEED]:{status:302,headers:{location:LOCAL}},[LOCAL]:{body:feed({file:ASSET,sha256:GOOD,size:PAYLOAD.length})}});
   try{
     const s=await updater.check();
-    assert.match(s.error,/non-https/);assert.ok(!seen.includes(LOCAL),'the loopback URL was never requested');
+    assert.match(s.error,/refusing/);assert.ok(!seen.includes(LOCAL),'the loopback URL was never requested');
   }finally{restore();}
   const seen2=stub({[FEED]:{body:feed({file:ASSET,sha256:GOOD,size:PAYLOAD.length})},[ASSET]:{status:302,headers:{location:LOCAL}},[LOCAL]:{body:PAYLOAD}});
-  try{await updater.check();await assert.rejects(()=>updater.download(),/non-https/);assert.ok(!seen2.includes(LOCAL));nothingSaved();}finally{restore();clean();}
+  try{await updater.check();await assert.rejects(()=>updater.download(),/refusing/);assert.ok(!seen2.includes(LOCAL));nothingSaved();}finally{restore();clean();}
+});
+
+// ---- 0.1.6: the review findings. Each of these fails on the 0.1.5 updater. ----
+
+test('a pre-release ranks below its release',()=>{
+  assert.strictEqual(updater.cmpVersion('0.1.6-beta.1','0.1.6'),-1);
+  assert.strictEqual(updater.cmpVersion('0.1.6','0.1.6-beta.1'),1);
+  assert.strictEqual(updater.cmpVersion('0.1.6-beta.10','0.1.6-beta.9'),1);
+  assert.strictEqual(updater.cmpVersion('0.1.7-beta.1','0.1.6'),1);
+});
+
+test('the installer URL is pinned: another host, another owner or a path trick is not offered',async()=>{
+  const rows=[
+    ['9.9.9','https://evil.example/'+NAME],
+    ['9.9.9','https://github.com/someone-else/minimaDocs/releases/download/mac-v9.9.9/'+NAME],
+    ['9.9.9','https://github.com/eurobuddha/minimaDocs/releases/download/mac-v9.9.8/'+NAME],
+    ['9.9.9','https://127.0.0.1/'+NAME],
+    ['9.9.9/../../../../someone-else/minimaDocs/releases/download/mac-v9.9.9','https://github.com/eurobuddha/minimaDocs/releases/download/mac-v9.9.9/../../../../someone-else/minimaDocs/releases/download/mac-v9.9.9/minimaDocs-9.9.9/../../../../someone-else/minimaDocs/releases/download/mac-v9.9.9-'+KEY+'.dmg'],
+  ];
+  for(const [version,file] of rows){
+    stub({[FEED]:{body:feed({file:ASSET,sha256:GOOD,size:PAYLOAD.length})}});
+    try{assert.strictEqual((await updater.check()).available,true);}finally{restore();}
+    stub({[FEED]:{body:feed({file,sha256:GOOD,size:PAYLOAD.length},version)}});
+    try{
+      const s=await updater.check();
+      assert.strictEqual(s.available,false,file);assert.strictEqual(s.file,'',file);
+      await assert.rejects(()=>updater.download(),/no update to download/);
+    }finally{restore();}
+  }
+});
+
+test('download redirects may only reach GitHub release hosts',async()=>{
+  for(const away of ['https://evil.example/'+NAME,'https://127.0.0.1:9005/send','https://github.com.evil.example/'+NAME,'https://release-assets.githubusercontent.com:8443/x']){
+    clean();
+    const seen=stub({[FEED]:{body:feed({file:ASSET,sha256:GOOD,size:PAYLOAD.length})},[ASSET]:{status:302,headers:{location:away}},[away]:{body:PAYLOAD}});
+    try{
+      assert.strictEqual((await updater.check()).available,true);
+      await assert.rejects(()=>updater.download(),/refusing/,away);
+      assert.ok(!seen.includes(away),'never requested: '+away);nothingSaved();
+    }finally{restore();clean();}
+  }
+});
+
+test('the feed may only be served by eurobuddha.com',async()=>{
+  const away='https://evil.example/minimadocs-desktop.json';
+  const seen=stub({[FEED]:{status:302,headers:{location:away}},[away]:{body:feed({file:ASSET,sha256:GOOD,size:PAYLOAD.length})}});
+  try{const s=await updater.check();assert.match(s.error,/refusing/);assert.ok(!seen.includes(away));}finally{restore();}
+});
+
+test('a malformed Location header rejects the check instead of throwing in the main process',{timeout:5000},async()=>{
+  stub({[FEED]:{status:302,headers:{location:'https://exa mple.com/x'}}});
+  try{const s=await updater.check();assert.match(s.error,/bad redirect/);}finally{restore();}
+});
+
+test('a check that moves to another version during a download does not mark it downloaded',async()=>{
+  clean();
+  stub({[FEED]:{body:feed({file:ASSET,sha256:GOOD,size:PAYLOAD.length})}});
+  try{assert.strictEqual((await updater.check()).available,true);}finally{restore();}
+  let release;const gate=new Promise(r=>{release=r;});
+  https.get=(u,opts,cb)=>{
+    const url=String(u),req=new EventEmitter();
+    if(url===ASSET)gate.then(()=>{const res=Readable.from([PAYLOAD]);res.statusCode=200;res.headers={};cb(res);});
+    else setImmediate(()=>{const res=Readable.from([Buffer.from(feed({file:asset('9.9.10'),sha256:GOOD,size:PAYLOAD.length},'9.9.10'))]);res.statusCode=200;res.headers={};cb(res);});
+    return req;
+  };
+  try{
+    const pending=updater.download();
+    assert.strictEqual((await updater.check()).version,'9.9.10');
+    release();
+    assert.strictEqual(await pending,dest);
+    assert.strictEqual(updater.current().downloaded,'','9.9.9 finished, but the offer is now 9.9.10');
+  }finally{restore();clean();}
 });
 
 test.after(()=>{fs.rmSync(DOWNLOADS,{recursive:true,force:true});});
