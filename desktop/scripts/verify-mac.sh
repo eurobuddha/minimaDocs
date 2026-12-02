@@ -24,13 +24,25 @@ else
   [ -n "$DMG" ] || { echo "no .dmg under dist/ — build first"; exit 1; }
 fi
 
+# With Gatekeeper assessments off on this Mac, every spctl "accepted" below is meaningless: say so loudly.
+# GATEKEEPER_STRICT=1 turns that into a failure. The codesign and stapler checks still gate either way.
+GK_OFF=0
+GK_STATUS=$(spctl --status 2>&1 || true)   # captured first: spctl exits non-zero when assessments are off, which pipefail would turn into "not disabled"
+if echo "$GK_STATUS" | grep -q "disabled"; then
+  GK_OFF=1
+  echo "!! WARNING: Gatekeeper assessments are DISABLED on this Mac - the spctl 'accepted' lines below prove nothing here"
+  [ "${GATEKEEPER_STRICT:-0}" = 1 ] && { echo "FAIL: GATEKEEPER_STRICT=1 and Gatekeeper is off"; exit 1; }
+fi
+
 echo "== app: $APP"
 INFO=$(codesign -dv --verbose=2 "$APP" 2>&1 || true)
 echo "$INFO" | grep -E 'Authority=Developer ID Application|TeamIdentifier|Timestamp|flags=' || true
 echo "$INFO" | grep -q 'Authority=Developer ID Application' || { echo "FAIL: not signed with a Developer ID Application certificate"; exit 1; }
 echo "$INFO" | grep -q 'flags=.*runtime' || { echo "FAIL: hardened runtime not enabled"; exit 1; }
-codesign --verify --deep --strict --verbose=1 "$APP" && echo "ok: codesign strict deep verify"
-xcrun stapler validate "$APP" > /dev/null && echo "ok: notarization ticket stapled to the app"
+codesign --verify --deep --strict --verbose=1 "$APP" || { echo "FAIL: the app fails codesign --verify --deep --strict"; exit 1; }
+echo "ok: codesign strict deep verify"
+xcrun stapler validate "$APP" > /dev/null || { echo "FAIL: no notarization ticket stapled to the app"; exit 1; }
+echo "ok: notarization ticket stapled to the app"
 ASSESS=$(spctl --assess --type execute --verbose=2 "$APP" 2>&1 || true)
 echo "$ASSESS" | grep -q 'accepted' || { echo "FAIL: Gatekeeper rejects the app: $ASSESS"; exit 1; }
 echo "$ASSESS" | grep -q 'Notarized Developer ID' || { echo "FAIL: Gatekeeper does not see a notarized Developer ID app: $ASSESS"; exit 1; }
@@ -39,11 +51,13 @@ echo "ok: spctl accepts the app (Notarized Developer ID)"
 echo "== dmg: $DMG"
 DINFO=$(codesign -dv --verbose=2 "$DMG" 2>&1 || true)
 echo "$DINFO" | grep -q 'Authority=Developer ID Application' || { echo "FAIL: dmg container not signed with Developer ID Application"; exit 1; }
-codesign --verify --strict "$DMG" && echo "ok: dmg container signature verified"
-xcrun stapler validate "$DMG" > /dev/null && echo "ok: notarization ticket stapled to the dmg" \
-  || { echo "FAIL: no ticket stapled to the dmg — run scripts/notarize-dmg.sh"; exit 1; }
+codesign --verify --strict "$DMG" || { echo "FAIL: the dmg fails codesign --verify --strict"; exit 1; }
+echo "ok: dmg container signature verified"
+xcrun stapler validate "$DMG" > /dev/null || { echo "FAIL: no ticket stapled to the dmg — run scripts/notarize-dmg.sh"; exit 1; }
+echo "ok: notarization ticket stapled to the dmg"
 DASSESS=$(spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG" 2>&1 || true)
 echo "$DASSESS" | grep -q 'accepted' || { echo "FAIL: Gatekeeper rejects the dmg: $DASSESS"; exit 1; }
 echo "ok: spctl accepts the dmg"
 
-echo "ALL OK — $DMG passes signing and Gatekeeper checks (Apple Silicon, macOS 13+)"
+if [ "$GK_OFF" = 1 ]; then echo "ALL OK except the Gatekeeper verdict, which this Mac cannot give (assessments disabled) — $DMG"
+else echo "ALL OK — $DMG passes signing and Gatekeeper checks (Apple Silicon, macOS 13+)"; fi

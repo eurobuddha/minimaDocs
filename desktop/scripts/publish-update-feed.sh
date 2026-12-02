@@ -20,7 +20,7 @@ URL="https://github.com/eurobuddha/minimaDocs/releases/download/mac-v$VER/$NAME"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 curl -fsSL -o "$TMP/$NAME" "$URL" || { echo "$NAME is not on release mac-v$VER - refusing to write the feed"; exit 1; }
 # house rule: a release DMG is signed, notarized, stapled and accepted by Gatekeeper, or it is not offered
-"$HERE/verify-mac.sh" "$TMP/$NAME" || { echo "$NAME fails the Mac signing checks - refusing to write the feed"; exit 1; }
+bash "$HERE/verify-mac.sh" "$TMP/$NAME" || { echo "$NAME fails the Mac signing checks - refusing to write the feed"; exit 1; }
 SHA="$(shasum -a 256 "$TMP/$NAME" | cut -d' ' -f1)"; SIZE="$(wc -c < "$TMP/$NAME" | tr -d ' ')"
 echo "mac-arm64: $NAME sha256 $SHA ($SIZE bytes)"
 FEED="$TMP/minimadocs-desktop.json"
