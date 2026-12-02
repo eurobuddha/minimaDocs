@@ -1,14 +1,14 @@
 # minimaDocs for Mac
 
-[Download the signed, notarized Mac preview](https://github.com/eurobuddha/minimaDocs/releases/tag/mac-v0.1.2).
+[Download the signed, notarized Mac preview](https://github.com/eurobuddha/minimaDocs/releases/tag/mac-v0.1.5).
 
-The current Mac version is **0.1.2**, for **Apple Silicon and macOS 13 or newer**.
+The current Mac version is **0.1.5**, for **Apple Silicon and macOS 13 or newer**.
 It uses the approved minimaDocs workspace, Manrope, and the same offline editors
 and encrypted Maxima document protocol as Android.
 
 ## Use it
 
-Open `minimaDocs-0.1.2-mac-arm64.dmg` and drag minimaDocs into Applications.
+Open `minimaDocs-0.1.5-mac-arm64.dmg` and drag minimaDocs into Applications.
 Java and the editor engines are bundled; no separate runtime or Office account
 is needed. Create a document, spreadsheet or layered image from Files, or choose
 Import. Each editor opens in its own window.
@@ -27,6 +27,22 @@ Import. Each editor opens in its own window.
 - Saved snapshots travel through the app's embedded lightweight Maxima node.
   Keep minimaDocs open for delivery. Concurrent remote versions remain separate;
   choose one to review, then use Save a copy to edit independently.
+
+### Updates
+
+Since 0.1.5 the app checks its store feed,
+`https://eurobuddha.com/pandaapps/minimadocs-desktop.json`, 8 seconds after launch and every
+6 hours (`main/updater.cjs`, ported from minimaCore Desktop). The version pill next to the
+breadcrumb shows the running version; when the feed lists a newer build, an **Update x.y.z**
+pill appears beside it and opens **Settings → Updates**. **Download** saves the DMG to
+Downloads only if its SHA-256 and size match the feed, then reveals it in Finder. Quit
+minimaDocs and drag the new copy into Applications. Every hop must be https, redirects
+included; a feed row without a SHA-256 is not offered; a failed background check is never
+shown as an error dialog. Installs older than 0.1.5 have no updater and need one manual install.
+
+Publishing: after `gh release create mac-v<ver>` with the signed DMG attached, run
+`scripts/publish-update-feed.sh <ver> "<notes>"`. It downloads the DMG from the release,
+hashes it, writes the `mac-arm64` row and checks the live feed.
 
 The Mac workspace lives in `~/Library/Application Support/minimaDocs`. Its
 database, files and identity keys are encrypted; macOS Keychain protects the
@@ -54,7 +70,7 @@ The releases are distributed through GitHub and the shared PandaApps catalogue.
 - Invitations expire after 15 minutes. Unlike Android, this initial Mac UI does
   not yet ask for owner approval when somebody accepts an expired invitation;
   create a fresh invitation instead.
-- No camera QR scanner, notebook import/migration, automatic app updates are included in this initial build.
+- No camera QR scanner or notebook import/migration is included yet. Updates download in-app but are never installed silently (see Updates).
 
 ## Build
 
@@ -97,7 +113,7 @@ npm run dist:mac:signed
 
 This signs and notarizes the app and DMG, staples their tickets, then checks the
 Developer ID signature, hardened runtime and Gatekeeper assessment. The result
-is `dist/minimaDocs-0.1.2-mac-arm64.dmg`. The version source is `package.json`;
+is `dist/minimaDocs-0.1.5-mac-arm64.dmg`. The version source is `package.json`;
 the backend jar reads that same version. Signing credentials are not in the repo.
 An `afterPack` hook uses electron-builder's selected certificate to sign both Mac
 SQLite libraries inside the packaged JDBC JAR before the outer app is signed.

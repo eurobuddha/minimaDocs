@@ -5,6 +5,7 @@ const {app,BrowserWindow,ipcMain,dialog,Menu,session,safeStorage,clipboard}=requ
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {Backend}=require('./backend.cjs'),{handler,WORKSPACE,EDITOR}=require('./assets.cjs');
 const {ParlonsClient,parseLink,PROVIDERS}=require('./parlons.cjs');
+const updater=require('./updater.cjs');
 const ROOT=path.resolve(__dirname,'..'),MAX=16*1024*1024;
 const test=!app.isPackaged&&process.env.MINIMADOCS_TEST_DIR;
 if(test)app.setPath('userData',path.resolve(test));
@@ -191,6 +192,10 @@ ipcMain.handle('workspace:call',async(e,method,params={})=>{
   if(method==='readQR'){const p=await dialog.showOpenDialog(workspace,{title:'Open a recipient QR image',properties:['openFile'],filters:[{name:'QR image',extensions:['png','jpg','jpeg']}]});if(p.canceled)return {};const stat=await fs.stat(p.filePaths[0]);if(stat.size>MAX)throw new Error('Choose an image up to 16 MiB.');return backend.call('qrRead',{base64:(await fs.readFile(p.filePaths[0])).toString('base64')});}
   if(method==='clipboard'){if(typeof params.text!=='string'||params.text.length>16384)throw new Error('Invalid invitation');clipboard.writeText(params.text);return {};}
   if(method==='version')return {version:app.getVersion()};
+  // App updates: the one-app store feed (main/updater.cjs). Download verifies, then reveals the DMG.
+  if(method==='updateStatus')return updater.current();
+  if(method==='updateCheck'){await updater.check();return updater.current();}
+  if(method==='updateDownload'){const file=await updater.download();return {path:file,status:updater.current()};}
   throw new Error('Unknown workspace action');
 });
 function finishQuit(){if(!quitRequested||quitting||editors.size)return;quitting=true;Promise.allSettled([backend?.close(),parlons?.close()]).finally(()=>app.quit());}
@@ -224,6 +229,7 @@ else {
   master.fill(0);ready=true;menu();makeWorkspace();
   for(const file of pendingFiles.splice(0))await importFile(file);
   if(app.isPackaged)app.setAsDefaultProtocolClient('minimadocs');
+  if(!test)updater.start();
   setInterval(()=>{for(const s of editors.values())if(s.ready&&s.dirty&&!s.saving&&!s.exporting&&!s.prompting&&!s.saveError&&!s.config.readonly&&Date.now()-s.lastEdit>2000)requestSave(s);},30000).unref();
  }).catch(e=>{dialog.showErrorBox('minimaDocs could not open',e.message);app.quit();});
  app.on('activate',()=>{if(ready)makeWorkspace();});
