@@ -6,6 +6,8 @@
         <package android:name="com.eurobuddha.minimablock" />
         <package android:name="com.eurobuddha.pandamonium" />
         <package android:name="com.eurobuddha.maxima.app" />
+        <package android:name="ltd.pickledigital.pandaminima" />
+        <package android:name="ltd.pickledigital.parlons" />
         <!-- And the two kinds of address a note can hold, so the phone will admit to having something
              that opens them. Since Android 11 an app is told about nothing it has not asked about. -->
         <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="mailto" /></intent>
@@ -14,7 +16,7 @@
     </queries>
     <!-- Signature level at the transport's end: asking for it grants nothing unless this app is signed
          with the same key. An unsigned build is simply refused at the door. -->
-    <uses-permission android:name="com.eurobuddha.maxima.app.permission.USE_MAXIMA" />
+    <uses-permission android:name="ltd.pickledigital.parlons.permission.USE_MAXIMA" />
     <!-- Only to read a pairing code off another screen: nothing is recorded and no frame is kept. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Only to record into a note, when somebody presses the microphone on it; asked for then, not before.
@@ -82,9 +84,9 @@
         <!-- Where the transport addresses its replies. Exported because it names this class, and it holds
              nothing: the live listener is registered while a question is outstanding. -->
         <receiver android:name=".MaximaConnection$Answers" android:exported="true"
-            android:permission="com.eurobuddha.maxima.app.permission.USE_MAXIMA" />
+            android:permission="ltd.pickledigital.parlons.permission.USE_MAXIMA" />
         <receiver android:name=".ParlonsInbox" android:exported="true"
-            android:permission="com.eurobuddha.maxima.app.permission.USE_MAXIMA">
+            android:permission="ltd.pickledigital.parlons.permission.USE_MAXIMA">
             <intent-filter><action android:name="com.eurobuddha.maxima.app.DELIVER" /></intent-filter>
         </receiver>
         <!-- Where Android's installer answers about a build the pad handed it: nearly always "ask them",

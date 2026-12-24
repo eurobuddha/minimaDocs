@@ -29,7 +29,7 @@ final class CoreConnection implements AutoCloseable {
     private final Map<String,Consumer<String>> requests=new HashMap<>();
     private boolean closed;
     private String nodePackage;
-    private static final String[] TARGETS = {CORE, "com.eurobuddha.minimablock", "com.eurobuddha.pandamonium"};
+    private static final String[] TARGETS = {"ltd.pickledigital.pandaminima", CORE, "com.eurobuddha.minimablock", "com.eurobuddha.pandamonium"};
     private static String random() {byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);StringBuilder b=new StringBuilder("0x");for(byte v:bytes)b.append(String.format("%02x",v&255));return b.toString();}
     CoreConnection(Context c) {
         context=c.getApplicationContext();SharedPreferences prefs=context.getSharedPreferences("core_pairing",Context.MODE_PRIVATE);

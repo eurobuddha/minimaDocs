@@ -16,15 +16,19 @@ import java.util.function.Consumer;
 /** Parlons' family-signed IPC: registration, contacts, and document pairing invitations.
  * Document payloads continue to use this app's embedded node and encrypted Post protocol. */
 final class MaximaConnection implements AutoCloseable {
-    static final String TRANSPORT="com.eurobuddha.maxima.app";
+    /** 0.4.0: the Parlons this build talks to - the new-key one (ltd.pickledigital.parlons). Its IPC is signature-gated,
+     *  so only an app on the same key can use it. The protocol (action names) is unchanged: PROTOCOL below. */
+    static final String TRANSPORT="ltd.pickledigital.parlons";
+    /** Action prefix of the Parlons IPC: kept from the original package so the protocol is the same. */
+    static final String PROTOCOL="com.eurobuddha.maxima.app";
     /** The Maxima application string this app owns. Namespaced, so nobody else's traffic is ours. */
     static final String APPLICATION="com.eurobuddha.minimadocs.invite.v1";
     static final String PERMISSION=TRANSPORT+".permission.USE_MAXIMA";
     private static final Map<String,Consumer<Intent>> replies=new HashMap<>();
 
-    private static final String REGISTER=TRANSPORT+".REGISTER";
-    private static final String IDENTITY=TRANSPORT+".IDENTITY";
-    private static final String RESPONSE=TRANSPORT+".RESPONSE";
+    private static final String REGISTER=PROTOCOL+".REGISTER";
+    private static final String IDENTITY=PROTOCOL+".IDENTITY";
+    private static final String RESPONSE=PROTOCOL+".RESPONSE";
     private static final String EXTRA_PACKAGE="package", EXTRA_CLASS="class", EXTRA_REQUEST_ID="requestid";
     private static final String EXTRA_ENABLED="enabled", EXTRA_RESULT="result", EXTRA_ERROR="error";
     private static final String EXTRA_ADDRESSES="addresses";
@@ -47,7 +51,7 @@ final class MaximaConnection implements AutoCloseable {
 
     private final BroadcastReceiver hearing=new BroadcastReceiver() {
         @Override public void onReceive(Context context,Intent intent) {
-            if(intent!=null&&(TRANSPORT+".EVENT").equals(intent.getAction())
+            if(intent!=null&&(PROTOCOL+".EVENT").equals(intent.getAction())
                     &&"MAXIMACONTACTS".equals(intent.getStringExtra("event"))) {
                 if(contactsChanged!=null)contactsChanged.run();
                 for(Runnable listener:new java.util.ArrayList<>(contactListeners))listener.run();
@@ -57,7 +61,7 @@ final class MaximaConnection implements AutoCloseable {
 
     MaximaConnection(Context c) {
         context=c.getApplicationContext();
-        IntentFilter what=new IntentFilter(TRANSPORT+".EVENT");
+        IntentFilter what=new IntentFilter(PROTOCOL+".EVENT");
         // Exported on purpose: the reply comes from another app, so a receiver that refused outside
         // broadcasts would refuse the only one it exists for. It carries nothing but a request id it
         // must already be waiting on, so a stranger shouting into it is heard and dropped.
@@ -147,7 +151,7 @@ final class MaximaConnection implements AutoCloseable {
         ask(REGISTER,null,r->{
             if(r==null){failed.accept("Parlons did not answer. Open it and try again.");return;}
             if(!r.getBooleanExtra(EXTRA_ENABLED,false)){failed.accept("Approve minimaDocs in Parlons → Settings → Apps using Maxima, then return here.");return;}
-            ask(TRANSPORT+".SUBSCRIBE",i->i.putExtra("application",APPLICATION),reply->{
+            ask(PROTOCOL+".SUBSCRIBE",i->i.putExtra("application",APPLICATION),reply->{
                 if(!okay(reply,failed))return;
                 context.getSharedPreferences("parlons",Context.MODE_PRIVATE).edit().putBoolean("connected",true).apply();
                 done.run();
@@ -155,7 +159,7 @@ final class MaximaConnection implements AutoCloseable {
         });
     }
     void contacts(Consumer<java.util.List<ParlonsContact>> done,Consumer<String> failed) {
-        ask(TRANSPORT+".CONTACTS",i->i.putExtra("op","list"),reply->{
+        ask(PROTOCOL+".CONTACTS",i->i.putExtra("op","list"),reply->{
             if(!okay(reply,failed))return;
             try{done.accept(ParlonsContact.read(reply.getStringExtra("contacts")));}
             catch(IllegalArgumentException e){failed.accept(e.getMessage());}
@@ -163,14 +167,14 @@ final class MaximaConnection implements AutoCloseable {
     }
     void addContact(String address,Runnable done,Consumer<String> failed) {
         if(!Pairing.reachable(address)){failed.accept("Enter a complete Parlons contact address.");return;}
-        ask(TRANSPORT+".CONTACTS",i->{i.putExtra("op","add");i.putExtra("to",address);},r->{if(okay(r,failed))done.run();});
+        ask(PROTOCOL+".CONTACTS",i->{i.putExtra("op","add");i.putExtra("to",address);},r->{if(okay(r,failed))done.run();});
     }
     void removeContact(ParlonsContact contact,Runnable done,Consumer<String> failed) {
-        ask(TRANSPORT+".CONTACTS",i->{i.putExtra("op","remove");i.putExtra("publickey",contact.key);},r->{if(okay(r,failed))done.run();});
+        ask(PROTOCOL+".CONTACTS",i->{i.putExtra("op","remove");i.putExtra("publickey",contact.key);},r->{if(okay(r,failed))done.run();});
     }
     void invite(ParlonsContact contact,String line,Runnable done,Consumer<String> failed) {
         Pairing.read(line);
-        ask(TRANSPORT+".SEND",i->{i.putExtra("application",APPLICATION);i.putExtra("to",contact.key);
+        ask(PROTOCOL+".SEND",i->{i.putExtra("application",APPLICATION);i.putExtra("to",contact.key);
             i.putExtra("data",line);i.putExtra("reliable",true);},r->{if(okay(r,failed))done.run();});
     }
     private boolean okay(Intent reply,Consumer<String> failed) {

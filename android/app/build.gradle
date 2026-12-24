@@ -3,11 +3,11 @@ android {
     namespace 'org.mininotes.android'
     compileSdk 37
     defaultConfig {
-        applicationId 'com.eurobuddha.minimadocs'
+        applicationId 'ltd.pickledigital.minimadocs'   // 0.4.0: new family key, new package (owner 2026-12-23)
         minSdk 28
         targetSdk 35
-        versionCode 306
-        versionName '0.3.6'
+        versionCode 400
+        versionName '0.4.0'
         testInstrumentationRunner 'org.mininotes.android.DocumentInstrumentation'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -34,18 +34,18 @@ android {
                 storePassword said.getProperty('storePassword')
                 keyAlias said.getProperty('keyAlias')
                 keyPassword said.getProperty('keyPassword')
-            } else if(project.hasProperty('MINIMA_FAMILY_RELEASE_STORE_FILE')) {
-                storeFile file(MINIMA_FAMILY_RELEASE_STORE_FILE)
-                storePassword MINIMA_FAMILY_RELEASE_STORE_PASSWORD
-                keyAlias MINIMA_FAMILY_RELEASE_KEY_ALIAS
-                keyPassword MINIMA_FAMILY_RELEASE_KEY_PASSWORD
+            } else if(project.hasProperty('PANDAMINIMA_RELEASE_STORE_FILE')) {
+                storeFile file(PANDAMINIMA_RELEASE_STORE_FILE)
+                storePassword PANDAMINIMA_RELEASE_STORE_PASSWORD
+                keyAlias PANDAMINIMA_RELEASE_KEY_ALIAS
+                keyPassword PANDAMINIMA_RELEASE_KEY_PASSWORD
             }
         }
     }
     buildTypes {
         release {
             minifyEnabled false
-            if(rootProject.file('keystore.properties').exists()||project.hasProperty('MINIMA_FAMILY_RELEASE_STORE_FILE'))signingConfig signingConfigs.family
+            if(rootProject.file('keystore.properties').exists()||project.hasProperty('PANDAMINIMA_RELEASE_STORE_FILE'))signingConfig signingConfigs.family
         }
     }
 }
@@ -91,7 +91,7 @@ tasks.register('preparePhotoCraftAssets', Exec) {
 tasks.configureEach { task ->
     if (task.name.startsWith('merge') && task.name.endsWith('Assets')) task.dependsOn('preparePhotoCraftAssets')
     if (task.name == 'preReleaseBuild') task.doFirst {
-        if (!rootProject.file('keystore.properties').exists() && !project.hasProperty('MINIMA_FAMILY_RELEASE_STORE_FILE'))
+        if (!rootProject.file('keystore.properties').exists() && !project.hasProperty('PANDAMINIMA_RELEASE_STORE_FILE'))
             throw new GradleException('A signed release is required. Configure the existing family release key.')
     }
 }
